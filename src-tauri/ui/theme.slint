@@ -1,0 +1,594 @@
+export global Theme {
+    out property <color> bg-root: #08090b;
+    out property <color> bg-titlebar: #07080a;
+    out property <color> bg-sidebar: #0b0d10;
+    out property <color> bg-panel: #111318;
+    out property <color> bg-panel-elevated: #15181f;
+    out property <color> bg-input: #0c0e12;
+    out property <color> bg-card-inner: #0c0e13;
+    out property <color> border-subtle: #1c2028;
+    out property <color> border-hover: #292f3b;
+    out property <color> accent: #22c55e;
+    out property <color> accent-dim: rgba(34, 197, 94, 0.14);
+    out property <color> accent-soft: rgba(34, 197, 94, 0.06);
+    out property <color> accent-border: rgba(34, 197, 94, 0.45);
+    out property <color> accent-glow: rgba(34, 197, 94, 0.25);
+    out property <color> text-main: #f3f4f6;
+    out property <color> text-secondary: #9ca3af;
+    out property <color> text-muted: #6b7280;
+    out property <color> danger: #ef4444;
+    out property <color> danger-bg: rgba(239, 68, 68, 0.12);
+    out property <color> danger-border: rgba(239, 68, 68, 0.38);
+    out property <color> danger-text: #f87171;
+    out property <color> warning: #f59e0b;
+    out property <color> warning-bg: rgba(245, 158, 11, 0.12);
+    out property <color> warning-border: rgba(245, 158, 11, 0.45);
+    out property <color> warning-text: #fbbf24;
+}
+
+export component OmDot inherits Rectangle {
+    in property <string> mode: "ok"; // "ok", "warn", "off"
+    width: 7px;
+    height: 7px;
+    border-radius: 3.5px;
+    background: mode == "ok" ? Theme.accent : (mode == "warn" ? Theme.warning : Theme.text-muted);
+    drop-shadow-blur: mode == "off" ? 0px : 6px;
+    drop-shadow-color: mode == "ok" ? rgba(34, 197, 94, 0.65) : (mode == "warn" ? rgba(245, 158, 11, 0.55) : transparent);
+}
+
+export component OmIconBox inherits Rectangle {
+    in property <image> icon;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: Theme.accent-dim;
+    border-width: 1px;
+    border-color: rgba(34, 197, 94, 0.30);
+
+    Image {
+        source: root.icon;
+        width: 15px;
+        height: 15px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: Theme.accent;
+    }
+}
+
+export component OmBadgeSoft inherits Rectangle {
+    in property <string> text;
+    height: 22px;
+    border-radius: 6px;
+    background: #171a21;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    HorizontalLayout {
+        height: 100%;
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: Theme.text-secondary;
+            font-size: 11px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component OmSwitch inherits Rectangle {
+    in property <bool> checked: false;
+    callback toggled();
+
+    width: 38px;
+    height: 21px;
+    border-radius: 10.5px;
+    background: checked ? Theme.accent : #1e232d;
+    border-width: 1px;
+    border-color: checked ? Theme.accent : #2c3342;
+    animate background { duration: 140ms; easing: ease-out; }
+    animate border-color { duration: 140ms; easing: ease-out; }
+
+    Rectangle {
+        width: 15px;
+        height: 15px;
+        border-radius: 7.5px;
+        y: 3px;
+        x: root.checked ? 20px : 3px;
+        background: root.checked ? #04190b : #ffffff;
+        animate x { duration: 140ms; easing: ease-out; }
+        animate background { duration: 140ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+export component OmButton inherits Rectangle {
+    in property <string> text;
+    in property <string> variant: "default"; // "default", "primary", "danger"
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 8px;
+    opacity: enabled ? 1.0 : 0.45;
+    background: variant == "primary"
+        ? (ta.has-hover && enabled ? #29d668 : Theme.accent)
+        : (variant == "danger"
+            ? (ta.has-hover && enabled ? rgba(239, 68, 68, 0.22) : Theme.danger-bg)
+            : (ta.has-hover && enabled ? #1c2029 : #161920));
+    border-width: 1px;
+    border-color: variant == "primary"
+        ? Theme.accent
+        : (variant == "danger"
+            ? Theme.danger-border
+            : (ta.has-hover && enabled ? Theme.border-hover : Theme.border-subtle));
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+
+    HorizontalLayout {
+        height: 100%;
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: variant == "primary" ? #051b0d : (variant == "danger" ? Theme.danger-text : Theme.text-main);
+            font-size: 11.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component OmSegButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 33px;
+    border-radius: 8px;
+    background: active ? Theme.accent-dim : (ta.has-hover ? #12151c : Theme.bg-card-inner);
+    border-width: 1px;
+    border-color: active ? Theme.accent : (ta.has-hover ? Theme.border-hover : Theme.border-subtle);
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+
+    HorizontalLayout {
+        height: 100%;
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: active ? Theme.accent : (ta.has-hover ? Theme.text-main : Theme.text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component OmToggleRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> checked: false;
+    callback toggled();
+
+    min-height: 54px;
+    border-radius: 10px;
+    background: Theme.bg-card-inner;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 13px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 12px;
+        alignment: space-between;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+            Text {
+                text: root.title;
+                color: Theme.text-main;
+                font-size: 12.5px;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.subtitle;
+                color: Theme.text-muted;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            OmSwitch {
+                checked: root.checked;
+                toggled => { root.toggled(); }
+            }
+        }
+    }
+}
+
+export component OmSlider inherits Rectangle {
+    in-out property <int> value: 800;
+    in property <int> minimum: 200;
+    in property <int> maximum: 12000;
+    in property <int> step: 100;
+    in property <bool> enabled: true;
+    callback edited(int);
+    callback committed(int);
+
+    height: 24px;
+    background: transparent;
+
+    property <float> ratio: clamp((root.value - root.minimum) / max(1, root.maximum - root.minimum), 0.0, 1.0);
+
+    // Track background
+    track := Rectangle {
+        x: 7px;
+        y: (parent.height - 6px) / 2;
+        width: max(1px, parent.width - 14px);
+        height: 6px;
+        border-radius: 3px;
+        background: #1c212b;
+
+        // Filled accent progress
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width * root.ratio;
+            height: parent.height;
+            border-radius: 3px;
+            background: Theme.accent;
+        }
+    }
+
+    // Glowing thumb
+    Rectangle {
+        width: 15px;
+        height: 15px;
+        border-radius: 7.5px;
+        x: 7px + track.width * root.ratio - 7.5px;
+        y: (parent.height - 15px) / 2;
+        background: #ffffff;
+        border-width: 3px;
+        border-color: Theme.accent;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: rgba(34, 197, 94, 0.55);
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        property <bool> dragging: false;
+
+        function compute-val(mx: length) -> int {
+            let r = clamp((mx - 7px) / max(1px, track.width), 0.0, 1.0);
+            let raw = root.minimum + r * (root.maximum - root.minimum);
+            let snapped = round(raw / root.step) * root.step;
+            return clamp(snapped, root.minimum, root.maximum);
+        }
+
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                self.dragging = true;
+                let v = compute-val(self.mouse-x);
+                root.value = v;
+                root.edited(v);
+            } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left && self.dragging) {
+                self.dragging = false;
+                let v = compute-val(self.mouse-x);
+                root.value = v;
+                root.committed(v);
+            } else if (ev.kind == PointerEventKind.cancel) {
+                self.dragging = false;
+            }
+        }
+
+        moved => {
+            if (self.pressed && self.dragging) {
+                let v = compute-val(self.mouse-x);
+                if (v != root.value) {
+                    root.value = v;
+                    root.edited(v);
+                }
+            }
+        }
+    }
+}
+
+export component OmHzCard inherits Rectangle {
+    in property <string> label;
+    in property <int> bars: 1;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 104px;
+    border-radius: 11px;
+    background: active
+        ? @linear-gradient(180deg, rgba(34, 197, 94, 0.06) 0%, rgba(34, 197, 94, 0.14) 100%)
+        : (ta.has-hover ? #12151c : #0d0f14);
+    border-width: 1px;
+    border-color: active ? Theme.accent : (ta.has-hover ? Theme.border-hover : Theme.border-subtle);
+    drop-shadow-blur: active ? 16px : 0px;
+    drop-shadow-color: active ? rgba(34, 197, 94, 0.16) : transparent;
+    animate background { duration: 140ms; }
+    animate border-color { duration: 140ms; }
+
+    VerticalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 12px;
+        alignment: end;
+
+        HorizontalLayout {
+            height: 42px;
+            spacing: 4px;
+            alignment: center;
+
+            for b in root.bars : VerticalLayout {
+                alignment: end;
+                Rectangle {
+                    width: 5px;
+                    height: (14 + b * 8) * 1px;
+                    border-radius: 2.5px;
+                    background: root.active ? Theme.accent : #2b313e;
+                    drop-shadow-blur: root.active ? 7px : 0px;
+                    drop-shadow-color: root.active ? rgba(34, 197, 94, 0.55) : transparent;
+                }
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.accent : Theme.text-secondary;
+            font-size: 13px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component OmPill inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> tone: "default"; // "default", "smart-ok", "smart-warn", "smart-off"
+    in property <bool> clickable: false;
+    callback clicked();
+
+    height: 27px;
+    border-radius: 7px;
+    background: tone == "smart-ok"
+        ? Theme.accent-dim
+        : (tone == "smart-warn" ? Theme.warning-bg : Theme.bg-input);
+    border-width: 1px;
+    border-color: tone == "smart-ok"
+        ? Theme.accent-border
+        : (tone == "smart-warn" ? Theme.warning-border : Theme.border-subtle);
+
+    HorizontalLayout {
+        height: 100%;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        alignment: center;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 13px;
+                height: 13px;
+                colorize: tone == "smart-warn"
+                    ? Theme.warning-text
+                    : (tone == "smart-off" ? Theme.text-muted : Theme.accent);
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: tone == "smart-ok"
+                ? Theme.accent
+                : (tone == "smart-warn"
+                    ? Theme.warning-text
+                    : (tone == "smart-off" ? Theme.text-muted : Theme.text-main));
+            font-size: 11.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        enabled: root.clickable;
+        mouse-cursor: root.clickable ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component OmCalloutPin inherits Rectangle {
+    in property <int> number: 1;
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 138px;
+    height: 36px;
+    border-radius: 8px;
+    background: active ? Theme.accent-dim : (ta.has-hover ? #181d27 : #141820);
+    border-width: 1px;
+    border-color: active ? Theme.accent : (ta.has-hover ? Theme.accent : #262c3a);
+    drop-shadow-blur: active ? 14px : 0px;
+    drop-shadow-color: active ? rgba(34, 197, 94, 0.25) : transparent;
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+
+    HorizontalLayout {
+        height: 100%;
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 7px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 19px;
+                height: 19px;
+                border-radius: 5px;
+                background: root.active ? Theme.accent : Theme.bg-card-inner;
+                border-width: 1px;
+                border-color: root.active ? Theme.accent : #262c3a;
+
+                Text {
+                    text: root.number;
+                    color: root.active ? #04190b : Theme.text-secondary;
+                    font-size: 10.5px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: root.active ? #ffffff : Theme.text-main;
+            font-size: 11.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Custom dark desktop scroll container:
+// - Flickable uses interactive: false so clicks & sliders NEVER have 100ms delay or get stolen at high DPI
+// - Mouse wheel scrolling works natively
+// - Visible dark scrollbar on the right supports thumb drag and track click
+export component OmScrollView inherits Rectangle {
+    in property <length> content-height: 0px;
+    in-out property <length> content-y: 0px;
+
+    clip: true;
+    background: transparent;
+
+    property <length> max-scroll: max(0px, root.content-height - flick.height);
+    property <bool> needs-scroll: root.max-scroll > 1px;
+
+    flick := Flickable {
+        x: 0px;
+        y: 0px;
+        width: max(0px, parent.width - 10px);
+        height: parent.height;
+        interactive: false;
+        content-width: self.width;
+        content-height: root.content-height;
+        content-y <=> root.content-y;
+
+        @children
+    }
+
+    if (root.needs-scroll) : track := Rectangle {
+        x: parent.width - 9px;
+        y: 4px;
+        width: 7px;
+        height: max(1px, parent.height - 8px);
+        border-radius: 3.5px;
+        background: #0e1118;
+        border-width: 1px;
+        border-color: rgba(255, 255, 255, 0.04);
+
+        property <length> thumb-h: clamp(
+            (flick.height / max(1px, root.content-height)) * self.height,
+            34px,
+            self.height
+        );
+        property <length> travel: max(1px, self.height - self.thumb-h);
+        property <float> progress: clamp(-root.content-y / max(1px, root.max-scroll), 0.0, 1.0);
+
+        track-ta := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                    let target = clamp((self.mouse-y - track.thumb-h / 2) / track.travel, 0.0, 1.0);
+                    root.content-y = -target * root.max-scroll;
+                }
+            }
+        }
+
+        thumb := Rectangle {
+            x: 1px;
+            y: track.progress * track.travel;
+            width: parent.width - 2px;
+            height: track.thumb-h;
+            border-radius: 2.5px;
+            background: thumb-ta.dragging ? Theme.accent : (thumb-ta.has-hover ? #475266 : #2a3140);
+            animate background { duration: 100ms; }
+
+            thumb-ta := TouchArea {
+                mouse-cursor: pointer;
+                out property <bool> dragging: false;
+                property <length> drag-start-y: 0px;
+                property <length> drag-start-content-y: 0px;
+
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                        self.dragging = true;
+                        self.drag-start-y = self.mouse-y + thumb.y;
+                        self.drag-start-content-y = root.content-y;
+                    } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                        self.dragging = false;
+                    }
+                }
+
+                moved => {
+                    if (self.pressed && self.dragging) {
+                        let cur-track-y = self.mouse-y + thumb.y;
+                        let delta-y = cur-track-y - self.drag-start-y;
+                        let delta-scroll = (delta-y / track.travel) * root.max-scroll;
+                        root.content-y = clamp(self.drag-start-content-y - delta-scroll, -root.max-scroll, 0px);
+                    }
+                }
+            }
+        }
+    }
+}

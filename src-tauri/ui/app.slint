@@ -1,0 +1,2655 @@
+import {
+    Theme,
+    OmDot,
+    OmIconBox,
+    OmBadgeSoft,
+    OmSwitch,
+    OmButton,
+    OmSegButton,
+    OmToggleRow,
+    OmSlider,
+    OmHzCard,
+    OmPill,
+    OmCalloutPin,
+    OmScrollView
+} from "theme.slint";
+
+export struct ActionChipItem {
+    name: string,
+    label: string,
+    active: bool,
+}
+
+export struct KeyOptionItem {
+    label: string,
+    hid-code: int,
+    selected: bool,
+}
+
+export struct BackupItem {
+    id: string,
+    name: string,
+    summary: string,
+}
+
+export struct DpiStageItem {
+    value: int,
+    enabled: bool,
+    active: bool,
+}
+
+export component MainWindow inherits Window {
+    title: "K-Snake X11 Control Center";
+    no-frame: true;
+    resize-border-width: 6px;
+    background: Theme.bg-root;
+    preferred-width: 1240px;
+    preferred-height: 820px;
+    min-width: 1024px;
+    min-height: 700px;
+    default-font-family: "Segoe UI";
+    in property <image> app-icon: @image-url("../../public/mouse.png");
+    icon: root.app-icon;
+
+    // Locale & Navigation
+    in-out property <string> locale: "pt";
+    in-out property <string> active-tab: "performance"; // overview | performance | buttons | advanced | backups
+    in-out property <int> selected-btn-index: 3;
+    in-out property <string> key-assign-tab: "mouse"; // mouse | media | keyboard
+    in-out property <bool> confirm-reset: false;
+    in-out property <bool> syncing: false;
+
+    // Device & Telemetry
+    in property <bool> connected: false;
+    in property <bool> demo-mode: false;
+    in property <string> connect-mode: "Aguardando";
+    in property <string> firmware-version: "0.0.0";
+    in property <int> battery-value: 0;
+    in property <bool> battery-charging: false;
+    in property <string> device-dot-mode: "warn"; // ok | warn | off
+    in property <string> device-status-label: "Aguardando Mouse";
+    in property <int> current-hz: 1000;
+    in property <string> current-interval-text: "Intervalo de 1 ms";
+    in property <int> current-dpi: 1600;
+    in property <int> active-dpi-stage: 3;
+    in property <int> dpi-count: 5;
+    in property <int> report-rate: 3;
+    in property <int> lod-value: 1;
+    in property <int> key-respond: 2;
+    in property <int> scroll-flag: 0;
+    in property <int> light-mode: 2;
+    in property <int> sleep-light: 10;
+    in property <bool> motion-sync: true;
+    in property <bool> ripple-control: true;
+    in property <bool> angle-snapping: true;
+    in property <bool> move-light-off: true;
+    in property <bool> wake-on-move: true;
+
+    // Smart Sync
+    in property <bool> smart-enabled: true;
+    in property <bool> smart-minimize-tray: false;
+    in property <bool> smart-autostart: false;
+    in property <bool> smart-has-cache: false;
+    in property <string> smart-health-label: "Aguardando mouse";
+    in property <string> smart-dot-mode: "warn"; // ok | warn | off
+    in property <string> smart-pill-tone: "smart-warn"; // smart-ok | smart-warn | smart-off
+    in property <string> smart-cache-updated: "Ainda não";
+    in property <string> smart-last-sync: "Ainda não";
+    in property <int> smart-auto-restores: 0;
+    in property <string> smart-last-drift: "";
+
+    // DPI stages (6)
+    in-out property <[DpiStageItem]> dpi-stages: [
+        { value: 800, enabled: true, active: false },
+        { value: 1200, enabled: true, active: false },
+        { value: 1600, enabled: true, active: true },
+        { value: 3200, enabled: true, active: false },
+        { value: 5000, enabled: true, active: false },
+        { value: 12000, enabled: false, active: false },
+    ];
+
+    // Buttons (6 pin labels)
+    in property <[string]> button-pin-labels: [
+        "Botão Esquerdo",
+        "Botão Direito",
+        "Botão do Meio",
+        "Voltar",
+        "Avançar",
+        "Ciclo de DPI",
+    ];
+    in property <string> selected-button-header: "Botão 4 • Lateral Voltar";
+    in property <[ActionChipItem]> mouse-actions: [];
+    in property <[ActionChipItem]> media-actions: [];
+    in property <[KeyOptionItem]> keyboard-keys: [];
+    in-out property <bool> mod-ctrl: false;
+    in-out property <bool> mod-shift: false;
+    in-out property <bool> mod-alt: false;
+    in-out property <bool> mod-win: false;
+    in-out property <int> selected-hid-key: 4;
+    in property <string> selected-hid-key-label: "A";
+    in-out property <bool> listening-key: false;
+
+    // Backups
+    in-out property <string> new-backup-name: "";
+    in property <[BackupItem]> backups: [];
+
+    // Toast
+    in property <bool> toast-visible: false;
+    in property <string> toast-text: "";
+    in property <bool> toast-error: false;
+
+    // Callbacks
+    callback window-minimize();
+    callback window-toggle-maximize();
+    callback window-close();
+    callback change-locale(string);
+    callback connect-usb();
+    callback connect-demo();
+    callback open-url(string);
+    callback restore-factory();
+
+    callback toggle-dpi-stage(int);
+    callback activate-dpi-stage(int);
+    callback set-dpi-stage(int, int, bool); // idx, value, immediate
+    callback set-report-rate(int);
+
+    callback select-button(int);
+    callback reset-buttons();
+    callback assign-predefined-action(string);
+    callback select-keyboard-key(int);
+    callback captured-key(string, bool, bool, bool, bool);
+    callback apply-key-combo();
+
+    callback toggle-smart-enabled();
+    callback toggle-minimize-tray();
+    callback toggle-autostart();
+    callback force-smart-sync();
+    callback capture-mouse-cache();
+
+    callback toggle-motion-sync();
+    callback toggle-ripple-control();
+    callback toggle-angle-snapping();
+    callback set-lod(int);
+    callback set-debounce(int, bool);
+    callback set-scroll-flag(int);
+    callback set-light-mode(int);
+    callback toggle-move-light();
+    callback set-sleep-light(int);
+    callback toggle-wake-on-move();
+
+    callback create-backup(string);
+    callback import-backup();
+    callback apply-backup(string);
+    callback export-backup(string);
+    callback delete-backup(string);
+
+    property <bool> pt: root.locale != "en";
+
+    // Keyboard capture scope (zero size so it never overlaps pointer hit-testing)
+    key-capture-scope := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.listening-key;
+
+        key-pressed(event) => {
+            if (root.listening-key) {
+                root.captured-key(
+                    event.text,
+                    event.modifiers.control,
+                    event.modifiers.shift,
+                    event.modifiers.alt,
+                    event.modifiers.meta
+                );
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // Main outer frame with 1px subtle border
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Theme.bg-root;
+        border-width: 1px;
+        border-color: #191d25;
+
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            spacing: 0px;
+
+            // Custom Frameless Titlebar (34px)
+            Rectangle {
+                height: 34px;
+                background: Theme.bg-titlebar;
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    width: parent.width;
+                    height: 1px;
+                    background: Theme.border-subtle;
+                }
+
+                HorizontalLayout {
+                    padding-left: 14px;
+                    spacing: 0px;
+
+                    // Native OS drag area via Slint WindowMoveArea (never traps WM_LBUTTONUP)
+                    WindowMoveArea {
+                        horizontal-stretch: 1;
+
+                        HorizontalLayout {
+                            height: 100%;
+                            spacing: 8px;
+                            alignment: start;
+
+                            VerticalLayout {
+                                alignment: center;
+                                OmDot { mode: "ok"; }
+                            }
+
+                            Text {
+                                text: "K-Snake X11 Control Center";
+                                color: Theme.text-muted;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    // Window control buttons
+                    HorizontalLayout {
+                        spacing: 0px;
+
+                        // Minimize
+                        min-btn := Rectangle {
+                            width: 42px;
+                            height: 34px;
+                            background: min-ta.has-hover ? rgba(255, 255, 255, 0.06) : transparent;
+                            Rectangle {
+                                width: 10px;
+                                height: 1.5px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                background: min-ta.has-hover ? Theme.text-main : Theme.text-secondary;
+                            }
+                            min-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.window-minimize(); }
+                            }
+                        }
+
+                        // Maximize
+                        max-btn := Rectangle {
+                            width: 42px;
+                            height: 34px;
+                            background: max-ta.has-hover ? rgba(255, 255, 255, 0.06) : transparent;
+                            Rectangle {
+                                width: 9px;
+                                height: 9px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 1px;
+                                border-width: 1.3px;
+                                border-color: max-ta.has-hover ? Theme.text-main : Theme.text-secondary;
+                                background: transparent;
+                            }
+                            max-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.window-toggle-maximize(); }
+                            }
+                        }
+
+                        // Close
+                        close-btn := Rectangle {
+                            width: 42px;
+                            height: 34px;
+                            background: close-ta.has-hover ? #dc2626 : transparent;
+                            Image {
+                                source: @image-url("icons/win-close.svg");
+                                width: 11px;
+                                height: 11px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                colorize: close-ta.has-hover ? #ffffff : Theme.text-secondary;
+                            }
+                            close-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.window-close(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Shell: Sidebar (238px) + Main Content
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 0px;
+
+                // Sidebar
+                Rectangle {
+                    width: 238px;
+                    background: Theme.bg-sidebar;
+
+                    Rectangle {
+                        x: parent.width - 1px;
+                        width: 1px;
+                        height: parent.height;
+                        background: Theme.border-subtle;
+                    }
+
+                    VerticalLayout {
+                        padding-top: 16px;
+                        padding-bottom: 14px;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 16px;
+
+                        // Brand + Language Switch
+                        HorizontalLayout {
+                            alignment: space-between;
+
+                            HorizontalLayout {
+                                spacing: 10px;
+                                alignment: start;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 30px;
+                                        height: 30px;
+                                        border-radius: 8px;
+                                        background: Theme.accent-dim;
+                                        border-width: 1px;
+                                        border-color: Theme.accent-border;
+                                        drop-shadow-blur: 14px;
+                                        drop-shadow-color: rgba(34, 197, 94, 0.18);
+
+                                        Image {
+                                            source: @image-url("icons/mouse.svg");
+                                            width: 16px;
+                                            height: 16px;
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            colorize: Theme.accent;
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: "Mouse Hub";
+                                    color: Theme.text-main;
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            // PT / EN toggle (vertically centered with brand)
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    height: 24px;
+                                    border-radius: 7px;
+                                    background: #12151c;
+                                    border-width: 1px;
+                                    border-color: Theme.border-subtle;
+
+                                    HorizontalLayout {
+                                        height: 100%;
+                                        padding: 2px;
+                                        spacing: 2px;
+
+                                        Rectangle {
+                                            width: 28px;
+                                            height: 100%;
+                                            border-radius: 5px;
+                                            background: root.pt ? Theme.accent-dim : transparent;
+                                            Text {
+                                                text: "PT";
+                                                color: root.pt ? Theme.accent : Theme.text-muted;
+                                                font-size: 10.5px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.change-locale("pt"); }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            width: 28px;
+                                            height: 100%;
+                                            border-radius: 5px;
+                                            background: !root.pt ? Theme.accent-dim : transparent;
+                                            Text {
+                                                text: "EN";
+                                                color: !root.pt ? Theme.accent : Theme.text-muted;
+                                                font-size: 10.5px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.change-locale("en"); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Primary Nav
+                        VerticalLayout {
+                            spacing: 4px;
+
+                            // Devices
+                            nav-dev := Rectangle {
+                                height: 36px;
+                                border-radius: 8px;
+                                background: root.active-tab != "backups" ? #141820 : (nav-dev-ta.has-hover ? rgba(255, 255, 255, 0.03) : transparent);
+                                border-width: 1px;
+                                border-color: root.active-tab != "backups" ? Theme.border-subtle : transparent;
+
+                                HorizontalLayout {
+                                    height: 100%;
+                                    padding-left: 11px;
+                                    padding-right: 11px;
+                                    spacing: 10px;
+                                    alignment: start;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Image {
+                                            source: @image-url("icons/mouse.svg");
+                                            width: 15px;
+                                            height: 15px;
+                                            colorize: root.active-tab != "backups" ? Theme.accent : Theme.text-secondary;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.pt ? "Dispositivos" : "Devices";
+                                        color: root.active-tab != "backups" ? Theme.text-main : Theme.text-secondary;
+                                        font-size: 12.5px;
+                                        font-weight: 500;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                nav-dev-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.active-tab = "performance";
+                                        main-scroll.content-y = 0px;
+                                    }
+                                }
+                            }
+
+                            // Profiles & Backups
+                            nav-bkp := Rectangle {
+                                height: 36px;
+                                border-radius: 8px;
+                                background: root.active-tab == "backups" ? #141820 : (nav-bkp-ta.has-hover ? rgba(255, 255, 255, 0.03) : transparent);
+                                border-width: 1px;
+                                border-color: root.active-tab == "backups" ? Theme.border-subtle : transparent;
+
+                                HorizontalLayout {
+                                    height: 100%;
+                                    padding-left: 11px;
+                                    padding-right: 11px;
+                                    spacing: 10px;
+                                    alignment: start;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Image {
+                                            source: @image-url("icons/save.svg");
+                                            width: 15px;
+                                            height: 15px;
+                                            colorize: root.active-tab == "backups" ? Theme.accent : Theme.text-secondary;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.pt ? "Perfis e Backups" : "Profiles & Backups";
+                                        color: root.active-tab == "backups" ? Theme.text-main : Theme.text-secondary;
+                                        font-size: 12.5px;
+                                        font-weight: 500;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                nav-bkp-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.active-tab = "backups";
+                                        main-scroll.content-y = 0px;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Your Devices Mini Card
+                        VerticalLayout {
+                            spacing: 6px;
+
+                            Text {
+                                text: root.pt ? "SEUS DISPOSITIVOS" : "YOUR DEVICES";
+                                color: Theme.text-muted;
+                                font-size: 10px;
+                                font-weight: 700;
+                                letter-spacing: 0.6px;
+                            }
+
+                            Rectangle {
+                                height: 58px;
+                                border-radius: 10px;
+                                background: @linear-gradient(135deg, rgba(34, 197, 94, 0.07) 0%, #12151c 80%);
+                                border-width: 1px;
+                                border-color: rgba(34, 197, 94, 0.35);
+
+                                HorizontalLayout {
+                                    height: 100%;
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 11px;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 36px;
+                                            height: 36px;
+                                            border-radius: 8px;
+                                            background: Theme.bg-card-inner;
+                                            border-width: 1px;
+                                            border-color: Theme.border-subtle;
+
+                                            Image {
+                                                source: @image-url("../../public/mouse.png");
+                                                width: 24px;
+                                                height: 30px;
+                                                x: (parent.width - self.width) / 2;
+                                                y: (parent.height - self.height) / 2;
+                                                image-fit: contain;
+                                            }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 2px;
+
+                                        Text {
+                                            text: "K-Snake X11";
+                                            color: Theme.text-main;
+                                            font-size: 12.5px;
+                                            font-weight: 600;
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 5px;
+                                            alignment: start;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmDot { mode: root.device-dot-mode; }
+                                            }
+                                            Text {
+                                                text: (root.connected ? (root.battery-value + "%") : (root.pt ? "Aguardando" : "Waiting")) + " • " + root.current-hz + " Hz";
+                                                color: Theme.text-secondary;
+                                                font-size: 11px;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.active-tab = "performance";
+                                        main-scroll.content-y = 0px;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Smart Sync Sidebar Card
+                        Rectangle {
+                            border-radius: 10px;
+                            background: root.smart-enabled
+                                ? @linear-gradient(180deg, rgba(34, 197, 94, 0.06) 0%, #0e1117 100%)
+                                : #0e1117;
+                            border-width: 1px;
+                            border-color: root.smart-enabled ? rgba(34, 197, 94, 0.32) : Theme.border-subtle;
+
+                            VerticalLayout {
+                                padding: 11px;
+                                spacing: 8px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: start;
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Image {
+                                                source: @image-url("icons/shield.svg");
+                                                width: 13px;
+                                                height: 13px;
+                                                colorize: Theme.accent;
+                                            }
+                                        }
+
+                                        Text {
+                                            text: root.pt ? "Modo Inteligente" : "Smart Sync";
+                                            color: Theme.text-main;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        OmSwitch {
+                                            checked: root.smart-enabled;
+                                            toggled => { root.toggle-smart-enabled(); }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    height: 18px;
+                                    alignment: space-between;
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        alignment: start;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            OmDot { mode: root.smart-dot-mode; }
+                                        }
+                                        Text {
+                                            text: root.smart-health-label;
+                                            color: Theme.text-secondary;
+                                            font-size: 10.5px;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 100%;
+                                        background: transparent;
+                                        HorizontalLayout {
+                                            height: 100%;
+                                            alignment: center;
+                                            Text {
+                                                text: root.pt ? "Configurar" : "Configure";
+                                                color: Theme.accent;
+                                                font-size: 10.5px;
+                                                font-weight: 600;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.active-tab = "advanced";
+                                                main-scroll.content-y = 0px;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (root.smart-minimize-tray) : HorizontalLayout {
+                                    alignment: space-between;
+                                    Text {
+                                        text: root.pt ? "Bandeja ativa" : "Tray active";
+                                        color: Theme.text-muted;
+                                        font-size: 10.5px;
+                                    }
+                                    if (root.smart-auto-restores > 0) : Text {
+                                        text: root.smart-auto-restores + "x";
+                                        color: Theme.accent;
+                                        font-size: 10.5px;
+                                        font-weight: 600;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Spacer
+                        Rectangle { vertical-stretch: 1; background: transparent; }
+
+                        // Sidebar Footer
+                        Rectangle {
+                            height: 1px;
+                            background: Theme.border-subtle;
+                        }
+
+                        VerticalLayout {
+                            spacing: 6px;
+
+                            OmButton {
+                                text: root.pt ? "Conectar USB / 2.4G" : "Connect USB / 2.4G";
+                                clicked => { root.connect-usb(); }
+                            }
+
+                            OmButton {
+                                text: root.pt ? "Modo Simulação" : "Simulation Mode";
+                                clicked => { root.connect-demo(); }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                padding-top: 2px;
+                                padding-bottom: 2px;
+                                alignment: space-between;
+
+                                Text {
+                                    text: root.syncing
+                                        ? (root.pt ? "Sincronizando..." : "Syncing HID...")
+                                        : (root.pt ? "Pronto" : "Ready");
+                                    color: Theme.text-muted;
+                                    font-size: 11px;
+                                }
+
+                                Text {
+                                    text: "FW " + root.firmware-version;
+                                    color: Theme.text-muted;
+                                    font-size: 11px;
+                                }
+                            }
+
+                            // Credits box
+                            Rectangle {
+                                border-radius: 9px;
+                                background: #0d1015;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text {
+                                            text: root.pt ? "POR DLUCCZ" : "BY DLUCCZ";
+                                            color: Theme.text-muted;
+                                            font-size: 9.5px;
+                                            font-weight: 700;
+                                            letter-spacing: 0.5px;
+                                        }
+                                        Text {
+                                            text: "Rust + Slint";
+                                            color: Theme.text-muted;
+                                            font-size: 9.5px;
+                                            font-weight: 600;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+
+                                        gh-chip := Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: 26px;
+                                            border-radius: 6px;
+                                            background: gh-ta.has-hover ? Theme.accent-dim : #141821;
+                                            border-width: 1px;
+                                            border-color: gh-ta.has-hover ? Theme.accent : Theme.border-subtle;
+
+                                            HorizontalLayout {
+                                                spacing: 5px;
+                                                alignment: center;
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Image {
+                                                        source: @image-url("icons/github.svg");
+                                                        width: 12px;
+                                                        height: 12px;
+                                                        colorize: gh-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                                                    }
+                                                }
+                                                Text {
+                                                    text: "GitHub";
+                                                    color: gh-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                                                    font-size: 11px;
+                                                    font-weight: 600;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                            gh-ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.open-url("https://github.com/dluccz"); }
+                                            }
+                                        }
+
+                                        web-chip := Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: 26px;
+                                            border-radius: 6px;
+                                            background: web-ta.has-hover ? Theme.accent-dim : #141821;
+                                            border-width: 1px;
+                                            border-color: web-ta.has-hover ? Theme.accent : Theme.border-subtle;
+
+                                            HorizontalLayout {
+                                                spacing: 5px;
+                                                alignment: center;
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Image {
+                                                        source: @image-url("icons/globe.svg");
+                                                        width: 12px;
+                                                        height: 12px;
+                                                        colorize: web-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                                                    }
+                                                }
+                                                Text {
+                                                    text: "dluc.cz";
+                                                    color: web-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                                                    font-size: 11px;
+                                                    font-weight: 600;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                            web-ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.open-url("https://dluc.cz/"); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Main Scrollable Workspace with sleek visible dark scrollbar
+                main-scroll := OmScrollView {
+                    horizontal-stretch: 1;
+                    content-height: main-content.preferred-height;
+
+                    main-content := VerticalLayout {
+                        width: parent.width;
+                        padding-top: 20px;
+                        padding-bottom: 36px;
+                        padding-left: 26px;
+                        padding-right: 16px;
+                        spacing: 16px;
+
+                        // HERO CARD
+                        Rectangle {
+                            border-radius: 14px;
+                            background: Theme.bg-panel;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+
+                            VerticalLayout {
+                                padding-top: 18px;
+                                padding-bottom: 14px;
+                                padding-left: 20px;
+                                padding-right: 20px;
+                                spacing: 14px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: 16px;
+
+                                    HorizontalLayout {
+                                        spacing: 18px;
+                                        horizontal-stretch: 1;
+
+                                        // Mouse hero visual (vertically centered with details + pills)
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 78px;
+                                                height: 78px;
+                                                border-radius: 12px;
+                                                background: @linear-gradient(135deg, rgba(34, 197, 94, 0.16) 0%, #0b0d11 75%);
+                                                border-width: 1px;
+                                                border-color: rgba(34, 197, 94, 0.25);
+
+                                                Image {
+                                                    source: @image-url("../../public/mouse.png");
+                                                    width: 48px;
+                                                    height: 62px;
+                                                    x: (parent.width - self.width) / 2;
+                                                    y: (parent.height - self.height) / 2;
+                                                    image-fit: contain;
+                                                }
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            alignment: center;
+
+                                            Text {
+                                                text: (root.pt ? "Dispositivos" : "Devices") + "  /  K-Snake X11";
+                                                color: Theme.text-muted;
+                                                font-size: 11px;
+                                            }
+
+                                            Text {
+                                                text: "K-Snake X11";
+                                                color: Theme.text-main;
+                                                font-size: 20px;
+                                                font-weight: 700;
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 7px;
+                                                alignment: start;
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    OmDot { mode: root.device-dot-mode; }
+                                                }
+                                                Text {
+                                                    text: root.device-status-label + " • K-Snake • " + root.connect-mode;
+                                                    color: Theme.text-secondary;
+                                                    font-size: 12px;
+                                                }
+                                            }
+
+                                            // Telemetry Pills
+                                            HorizontalLayout {
+                                                padding-top: 4px;
+                                                spacing: 7px;
+                                                alignment: start;
+
+                                                OmPill {
+                                                    icon: @image-url("icons/shield.svg");
+                                                    text: (root.pt ? "Modo Inteligente: " : "Smart Sync: ") + root.smart-health-label;
+                                                    tone: root.smart-pill-tone;
+                                                    clickable: true;
+                                                    clicked => {
+                                                        root.active-tab = "advanced";
+                                                        main-scroll.content-y = 0px;
+                                                    }
+                                                }
+
+                                                OmPill {
+                                                    icon: @image-url("icons/wifi.svg");
+                                                    text: root.connect-mode;
+                                                }
+
+                                                OmPill {
+                                                    icon: @image-url("icons/battery.svg");
+                                                    text: root.battery-value + "%" + (root.battery-charging ? (root.pt ? " (CARREGANDO)" : " (CHG)") : "");
+                                                }
+
+                                                OmPill {
+                                                    icon: @image-url("icons/pulse.svg");
+                                                    text: root.current-hz + " Hz";
+                                                }
+
+                                                OmPill {
+                                                    icon: @image-url("icons/target.svg");
+                                                    text: root.current-dpi + " DPI";
+                                                }
+
+                                                OmPill {
+                                                    icon: @image-url("icons/layers.svg");
+                                                    text: "LOD " + root.lod-value + ".0mm";
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Factory Reset actions
+                                    VerticalLayout {
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+
+                                            if (!root.confirm-reset) : OmButton {
+                                                text: root.pt ? "Padrão de Fábrica" : "Factory Reset";
+                                                clicked => { root.confirm-reset = true; }
+                                            }
+
+                                            if (root.confirm-reset) : OmButton {
+                                                text: root.pt ? "Confirmar Reset" : "Confirm Reset";
+                                                variant: "danger";
+                                                clicked => {
+                                                    root.confirm-reset = false;
+                                                    root.restore-factory();
+                                                }
+                                            }
+
+                                            if (root.confirm-reset) : OmButton {
+                                                text: root.pt ? "Cancelar" : "Cancel";
+                                                clicked => { root.confirm-reset = false; }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 1px;
+                                    background: Theme.border-subtle;
+                                }
+
+                                // Subnav Tabs
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+
+                                    for tab in [
+                                        { id: "overview", pt: "Visão Geral", en: "Overview", icon: @image-url("icons/grid.svg") },
+                                        { id: "performance", pt: "Desempenho", en: "Performance", icon: @image-url("icons/pulse.svg") },
+                                        { id: "buttons", pt: "Botões", en: "Buttons", icon: @image-url("icons/mouse.svg") },
+                                        { id: "advanced", pt: "Avançado", en: "Advanced", icon: @image-url("icons/gear.svg") },
+                                        { id: "backups", pt: "Backups (" + root.backups.length + ")", en: "Backups (" + root.backups.length + ")", icon: @image-url("icons/save.svg") },
+                                    ] : Rectangle {
+                                        height: 32px;
+                                        border-radius: 8px;
+                                        background: root.active-tab == tab.id ? #171b22 : (tab-ta.has-hover ? rgba(255, 255, 255, 0.03) : transparent);
+                                        border-width: 1px;
+                                        border-color: root.active-tab == tab.id ? #262c38 : transparent;
+
+                                        HorizontalLayout {
+                                            height: 100%;
+                                            padding-left: 13px;
+                                            padding-right: 13px;
+                                            spacing: 7px;
+                                            alignment: center;
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: tab.icon;
+                                                    width: 14px;
+                                                    height: 14px;
+                                                    colorize: root.active-tab == tab.id ? Theme.accent : Theme.text-secondary;
+                                                }
+                                            }
+
+                                            Text {
+                                                text: root.pt ? tab.pt : tab.en;
+                                                color: root.active-tab == tab.id ? Theme.text-main : (tab-ta.has-hover ? Theme.text-main : Theme.text-secondary);
+                                                font-size: 12px;
+                                                font-weight: 600;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        tab-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.active-tab = tab.id;
+                                                main-scroll.content-y = 0px;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ==========================================
+                        // TAB: PERFORMANCE
+                        // ==========================================
+                        if (root.active-tab == "performance") : VerticalLayout {
+                            spacing: 16px;
+
+                            // Sensitivity Card
+                            Rectangle {
+                                border-radius: 14px;
+                                background: Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                VerticalLayout {
+                                    padding: 20px;
+                                    spacing: 14px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmIconBox { icon: @image-url("icons/target.svg"); }
+                                            }
+                                            Text {
+                                                text: root.pt ? "Sensibilidade" : "Sensitivity";
+                                                color: Theme.text-main;
+                                                font-size: 14.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmBadgeSoft { text: root.pt ? "Estágios" : "Stages"; }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: root.current-dpi + " DPI";
+                                            color: Theme.text-main;
+                                            font-size: 20px;
+                                            font-weight: 800;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text {
+                                            text: root.pt ? "Estágios em uso" : "Stages in use";
+                                            color: Theme.text-secondary;
+                                            font-size: 11.5px;
+                                        }
+                                        Text {
+                                            text: root.dpi-count + " / 6";
+                                            color: Theme.text-secondary;
+                                            font-size: 11.5px;
+                                            font-weight: 600;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 8px;
+
+                                        for stage[idx] in root.dpi-stages : Rectangle {
+                                            height: 44px;
+                                            border-radius: 10px;
+                                            opacity: stage.enabled ? 1.0 : 0.38;
+                                            background: stage.active ? rgba(34, 197, 94, 0.05) : rgba(255, 255, 255, 0.01);
+                                            border-width: 1px;
+                                            border-color: stage.active ? rgba(34, 197, 94, 0.24) : transparent;
+
+                                            HorizontalLayout {
+                                                padding-left: 8px;
+                                                padding-right: 10px;
+                                                spacing: 12px;
+
+                                                // Enable/disable stage checkbox
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Rectangle {
+                                                        width: 18px;
+                                                        height: 18px;
+                                                        border-radius: 5px;
+                                                        background: stage.enabled ? Theme.accent : Theme.bg-input;
+                                                        border-width: 1px;
+                                                        border-color: stage.enabled ? Theme.accent : #2b313d;
+
+                                                        if (stage.enabled) : Image {
+                                                            source: @image-url("icons/check.svg");
+                                                            width: 11px;
+                                                            height: 11px;
+                                                            x: (parent.width - self.width) / 2;
+                                                            y: (parent.height - self.height) / 2;
+                                                            colorize: #04190b;
+                                                        }
+
+                                                        TouchArea {
+                                                            mouse-cursor: pointer;
+                                                            clicked => { root.toggle-dpi-stage(idx); }
+                                                        }
+                                                    }
+                                                }
+
+                                                // Activate stage index button
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Rectangle {
+                                                        width: 28px;
+                                                        height: 26px;
+                                                        border-radius: 6px;
+                                                        background: stage.active ? Theme.accent-dim : #171a22;
+                                                        border-width: 1px;
+                                                        border-color: stage.active ? Theme.accent : Theme.border-subtle;
+                                                        drop-shadow-blur: stage.active ? 8px : 0px;
+                                                        drop-shadow-color: stage.active ? rgba(34, 197, 94, 0.25) : transparent;
+
+                                                        Text {
+                                                            text: idx + 1;
+                                                            color: stage.active ? Theme.accent : Theme.text-secondary;
+                                                            font-size: 11.5px;
+                                                            font-weight: 700;
+                                                            horizontal-alignment: center;
+                                                            vertical-alignment: center;
+                                                        }
+
+                                                        TouchArea {
+                                                            mouse-cursor: pointer;
+                                                            clicked => { root.activate-dpi-stage(idx); }
+                                                        }
+                                                    }
+                                                }
+
+                                                // DPI numeric box with - / + quick nudges
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Rectangle {
+                                                        width: 92px;
+                                                        height: 30px;
+                                                        border-radius: 7px;
+                                                        background: Theme.bg-input;
+                                                        border-width: 1px;
+                                                        border-color: stage.active ? rgba(34, 197, 94, 0.40) : Theme.border-subtle;
+
+                                                        HorizontalLayout {
+                                                            height: 100%;
+                                                            padding-left: 3px;
+                                                            padding-right: 3px;
+
+                                                            Rectangle {
+                                                                width: 20px;
+                                                                height: 100%;
+                                                                border-radius: 5px;
+                                                                background: minus-ta.has-hover && stage.enabled ? #181c26 : transparent;
+                                                                Text {
+                                                                    text: "-";
+                                                                    color: minus-ta.has-hover && stage.enabled ? Theme.text-main : Theme.text-muted;
+                                                                    font-size: 13px;
+                                                                    font-weight: 700;
+                                                                    horizontal-alignment: center;
+                                                                    vertical-alignment: center;
+                                                                }
+                                                                minus-ta := TouchArea {
+                                                                    enabled: stage.enabled;
+                                                                    mouse-cursor: stage.enabled ? pointer : default;
+                                                                    clicked => {
+                                                                        root.set-dpi-stage(idx, max(200, stage.value - 100), true);
+                                                                    }
+                                                                }
+                                                            }
+
+                                                            Text {
+                                                                horizontal-stretch: 1;
+                                                                text: stage.value;
+                                                                color: Theme.text-main;
+                                                                font-family: "Consolas";
+                                                                font-size: 12.5px;
+                                                                font-weight: 700;
+                                                                horizontal-alignment: center;
+                                                                vertical-alignment: center;
+                                                            }
+
+                                                            Rectangle {
+                                                                width: 20px;
+                                                                height: 100%;
+                                                                border-radius: 5px;
+                                                                background: plus-ta.has-hover && stage.enabled ? #181c26 : transparent;
+                                                                Text {
+                                                                    text: "+";
+                                                                    color: plus-ta.has-hover && stage.enabled ? Theme.text-main : Theme.text-muted;
+                                                                    font-size: 13px;
+                                                                    font-weight: 700;
+                                                                    horizontal-alignment: center;
+                                                                    vertical-alignment: center;
+                                                                }
+                                                                plus-ta := TouchArea {
+                                                                    enabled: stage.enabled;
+                                                                    mouse-cursor: stage.enabled ? pointer : default;
+                                                                    clicked => {
+                                                                        root.set-dpi-stage(idx, min(12000, stage.value + 100), true);
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                // Custom green-filled DPI slider
+                                                VerticalLayout {
+                                                    horizontal-stretch: 1;
+                                                    alignment: center;
+                                                    OmSlider {
+                                                        value: stage.value;
+                                                        minimum: 200;
+                                                        maximum: 12000;
+                                                        step: 100;
+                                                        enabled: stage.enabled;
+                                                        edited(v) => { root.set-dpi-stage(idx, v, false); }
+                                                        committed(v) => { root.set-dpi-stage(idx, v, true); }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Polling Rate Card
+                            Rectangle {
+                                border-radius: 14px;
+                                background: Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                VerticalLayout {
+                                    padding: 20px;
+                                    spacing: 16px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmIconBox { icon: @image-url("icons/pulse.svg"); }
+                                            }
+                                            Text {
+                                                text: root.pt ? "Taxa de Atualização (Polling Rate)" : "Report frequency";
+                                                color: Theme.text-main;
+                                                font-size: 14.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        Text {
+                                            text: root.current-hz + " Hz";
+                                            color: Theme.text-main;
+                                            font-size: 20px;
+                                            font-weight: 800;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 12px;
+
+                                        OmHzCard {
+                                            horizontal-stretch: 1;
+                                            label: "125 Hz";
+                                            bars: 1;
+                                            active: root.report-rate == 0;
+                                            clicked => { root.set-report-rate(0); }
+                                        }
+                                        OmHzCard {
+                                            horizontal-stretch: 1;
+                                            label: "250 Hz";
+                                            bars: 2;
+                                            active: root.report-rate == 1;
+                                            clicked => { root.set-report-rate(1); }
+                                        }
+                                        OmHzCard {
+                                            horizontal-stretch: 1;
+                                            label: "500 Hz";
+                                            bars: 3;
+                                            active: root.report-rate == 2;
+                                            clicked => { root.set-report-rate(2); }
+                                        }
+                                        OmHzCard {
+                                            horizontal-stretch: 1;
+                                            label: "1000 Hz";
+                                            bars: 4;
+                                            active: root.report-rate == 3;
+                                            clicked => { root.set-report-rate(3); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ==========================================
+                        // TAB: BUTTONS
+                        // ==========================================
+                        if (root.active-tab == "buttons") : HorizontalLayout {
+                            spacing: 16px;
+
+                            // Left Assignment Panel
+                            Rectangle {
+                                width: 356px;
+                                min-height: 520px;
+                                border-radius: 14px;
+                                background: Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                VerticalLayout {
+                                    padding: 20px;
+                                    spacing: 14px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        spacing: 8px;
+
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmIconBox { icon: @image-url("icons/mouse.svg"); }
+                                            }
+                                            Text {
+                                                text: root.selected-button-header;
+                                                color: Theme.text-main;
+                                                font-size: 13.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            OmButton {
+                                                text: root.pt ? "Restaurar" : "Reset";
+                                                clicked => { root.reset-buttons(); }
+                                            }
+                                        }
+                                    }
+
+                                    // Category Segmented Control
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        OmSegButton {
+                                            horizontal-stretch: 1;
+                                            text: root.pt ? "Mouse" : "Mouse";
+                                            active: root.key-assign-tab == "mouse";
+                                            clicked => { root.key-assign-tab = "mouse"; }
+                                        }
+                                        OmSegButton {
+                                            horizontal-stretch: 1;
+                                            text: root.pt ? "Mídia" : "Media";
+                                            active: root.key-assign-tab == "media";
+                                            clicked => { root.key-assign-tab = "media"; }
+                                        }
+                                        OmSegButton {
+                                            horizontal-stretch: 1;
+                                            text: root.pt ? "Teclado" : "Keyboard";
+                                            active: root.key-assign-tab == "keyboard";
+                                            clicked => { root.key-assign-tab = "keyboard"; }
+                                        }
+                                    }
+
+                                    // Mouse actions list
+                                    if (root.key-assign-tab == "mouse") : OmScrollView {
+                                        vertical-stretch: 1;
+                                        content-height: mouse-act-list.preferred-height;
+
+                                        mouse-act-list := VerticalLayout {
+                                            width: parent.width;
+                                            padding-right: 4px;
+                                            spacing: 6px;
+
+                                            for act in root.mouse-actions : OmSegButton {
+                                                text: act.label;
+                                                active: act.active;
+                                                clicked => { root.assign-predefined-action(act.name); }
+                                            }
+                                        }
+                                    }
+
+                                    // Media actions list
+                                    if (root.key-assign-tab == "media") : OmScrollView {
+                                        vertical-stretch: 1;
+                                        content-height: media-act-list.preferred-height;
+
+                                        media-act-list := VerticalLayout {
+                                            width: parent.width;
+                                            padding-right: 4px;
+                                            spacing: 6px;
+
+                                            for act in root.media-actions : OmSegButton {
+                                                text: act.label;
+                                                active: act.active;
+                                                clicked => { root.assign-predefined-action(act.name); }
+                                            }
+                                        }
+                                    }
+
+                                    // Keyboard combo builder
+                                    if (root.key-assign-tab == "keyboard") : VerticalLayout {
+                                        vertical-stretch: 1;
+                                        spacing: 12px;
+
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            OmSegButton {
+                                                horizontal-stretch: 1;
+                                                text: "Ctrl";
+                                                active: root.mod-ctrl;
+                                                clicked => { root.mod-ctrl = !root.mod-ctrl; }
+                                            }
+                                            OmSegButton {
+                                                horizontal-stretch: 1;
+                                                text: "Shift";
+                                                active: root.mod-shift;
+                                                clicked => { root.mod-shift = !root.mod-shift; }
+                                            }
+                                            OmSegButton {
+                                                horizontal-stretch: 1;
+                                                text: "Alt";
+                                                active: root.mod-alt;
+                                                clicked => { root.mod-alt = !root.mod-alt; }
+                                            }
+                                            OmSegButton {
+                                                horizontal-stretch: 1;
+                                                text: "Win";
+                                                active: root.mod-win;
+                                                clicked => { root.mod-win = !root.mod-win; }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+
+                                            Rectangle {
+                                                horizontal-stretch: 1;
+                                                height: 34px;
+                                                border-radius: 8px;
+                                                background: Theme.bg-input;
+                                                border-width: 1px;
+                                                border-color: root.listening-key ? Theme.accent : Theme.border-subtle;
+
+                                                Text {
+                                                    text: root.listening-key
+                                                        ? (root.pt ? "Pressione qualquer tecla..." : "Press any key...")
+                                                        : (root.pt ? "Tecla: " : "Key: ") + root.selected-hid-key-label;
+                                                    color: root.listening-key ? Theme.accent : Theme.text-main;
+                                                    font-size: 12px;
+                                                    font-weight: 600;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+
+                                            OmButton {
+                                                text: root.listening-key
+                                                    ? (root.pt ? "Pressione..." : "Press Key...")
+                                                    : (root.pt ? "Capturar Tecla" : "Capture Key");
+                                                variant: root.listening-key ? "primary" : "default";
+                                                clicked => {
+                                                    root.listening-key = !root.listening-key;
+                                                    if (root.listening-key) {
+                                                        key-capture-scope.focus();
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Scrollable dark key picker list
+                                        Rectangle {
+                                            vertical-stretch: 1;
+                                            min-height: 210px;
+                                            border-radius: 9px;
+                                            background: Theme.bg-card-inner;
+                                            border-width: 1px;
+                                            border-color: Theme.border-subtle;
+
+                                            OmScrollView {
+                                                width: parent.width;
+                                                height: parent.height;
+                                                content-height: key-picker-col.preferred-height;
+
+                                                key-picker-col := VerticalLayout {
+                                                    width: parent.width;
+                                                    padding: 6px;
+                                                    spacing: 4px;
+
+                                                    for k in root.keyboard-keys : Rectangle {
+                                                        height: 28px;
+                                                        border-radius: 6px;
+                                                        background: k.selected ? Theme.accent-dim : (k-ta.has-hover ? #151922 : transparent);
+                                                        border-width: 1px;
+                                                        border-color: k.selected ? Theme.accent : transparent;
+
+                                                        HorizontalLayout {
+                                                            height: 100%;
+                                                            padding-left: 10px;
+                                                            padding-right: 10px;
+                                                            Text {
+                                                                text: k.label;
+                                                                color: k.selected ? Theme.accent : Theme.text-secondary;
+                                                                font-size: 12px;
+                                                                font-weight: k.selected ? 700 : 500;
+                                                                vertical-alignment: center;
+                                                            }
+                                                        }
+
+                                                        k-ta := TouchArea {
+                                                            mouse-cursor: pointer;
+                                                            clicked => { root.select-keyboard-key(k.hid-code); }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        OmButton {
+                                            text: root.pt ? "Aplicar Atalho" : "Apply Shortcut";
+                                            variant: "primary";
+                                            clicked => { root.apply-key-combo(); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Right Interactive Mouse Diagram
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                min-height: 520px;
+                                border-radius: 14px;
+                                background: Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                // Centered 520x472 diagram stage
+                                stage := Rectangle {
+                                    width: 520px;
+                                    height: 472px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    background: transparent;
+
+                                    // Center Mouse Render
+                                    Image {
+                                        source: @image-url("../../public/mouse.png");
+                                        width: 255px;
+                                        height: 452px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        image-fit: contain;
+                                    }
+
+                                    // Pin 0 (Left Click) - Top Left
+                                    Rectangle {
+                                        x: 138px;
+                                        y: 72px;
+                                        width: 82px;
+                                        height: 1.5px;
+                                        background: root.selected-btn-index == 0 ? Theme.accent : #2f3747;
+                                    }
+                                    Rectangle {
+                                        x: 217px;
+                                        y: 69px;
+                                        width: 7px;
+                                        height: 7px;
+                                        border-radius: 3.5px;
+                                        background: root.selected-btn-index == 0 ? Theme.accent : #4b5563;
+                                    }
+                                    OmCalloutPin {
+                                        x: 0px;
+                                        y: 55px;
+                                        number: 1;
+                                        label: root.button-pin-labels[0];
+                                        active: root.selected-btn-index == 0;
+                                        clicked => { root.select-button(0); }
+                                    }
+
+                                    // Pin 1 (Right Click) - Top Right
+                                    Rectangle {
+                                        x: 300px;
+                                        y: 72px;
+                                        width: 82px;
+                                        height: 1.5px;
+                                        background: root.selected-btn-index == 1 ? Theme.accent : #2f3747;
+                                    }
+                                    Rectangle {
+                                        x: 296px;
+                                        y: 69px;
+                                        width: 7px;
+                                        height: 7px;
+                                        border-radius: 3.5px;
+                                        background: root.selected-btn-index == 1 ? Theme.accent : #4b5563;
+                                    }
+                                    OmCalloutPin {
+                                        x: 382px;
+                                        y: 55px;
+                                        number: 2;
+                                        label: root.button-pin-labels[1];
+                                        active: root.selected-btn-index == 1;
+                                        clicked => { root.select-button(1); }
+                                    }
+
+                                    // Pin 2 (Middle Click) - Upper Right
+                                    Rectangle {
+                                        x: 260px;
+                                        y: 125px;
+                                        width: 122px;
+                                        height: 1.5px;
+                                        background: root.selected-btn-index == 2 ? Theme.accent : #2f3747;
+                                    }
+                                    Rectangle {
+                                        x: 256px;
+                                        y: 122px;
+                                        width: 7px;
+                                        height: 7px;
+                                        border-radius: 3.5px;
+                                        background: root.selected-btn-index == 2 ? Theme.accent : #4b5563;
+                                    }
+                                    OmCalloutPin {
+                                        x: 382px;
+                                        y: 108px;
+                                        number: 3;
+                                        label: root.button-pin-labels[2];
+                                        active: root.selected-btn-index == 2;
+                                        clicked => { root.select-button(2); }
+                                    }
+
+                                    // Pin 4 (Side Forward) - Mid Left
+                                    Rectangle {
+                                        x: 138px;
+                                        y: 202px;
+                                        width: 44px;
+                                        height: 1.5px;
+                                        background: root.selected-btn-index == 4 ? Theme.accent : #2f3747;
+                                    }
+                                    Rectangle {
+                                        x: 179px;
+                                        y: 199px;
+                                        width: 7px;
+                                        height: 7px;
+                                        border-radius: 3.5px;
+                                        background: root.selected-btn-index == 4 ? Theme.accent : #4b5563;
+                                    }
+                                    OmCalloutPin {
+                                        x: 0px;
+                                        y: 185px;
+                                        number: 5;
+                                        label: root.button-pin-labels[4];
+                                        active: root.selected-btn-index == 4;
+                                        clicked => { root.select-button(4); }
+                                    }
+
+                                    // Pin 3 (Side Back) - Lower Left
+                                    Rectangle {
+                                        x: 138px;
+                                        y: 265px;
+                                        width: 46px;
+                                        height: 1.5px;
+                                        background: root.selected-btn-index == 3 ? Theme.accent : #2f3747;
+                                    }
+                                    Rectangle {
+                                        x: 181px;
+                                        y: 262px;
+                                        width: 7px;
+                                        height: 7px;
+                                        border-radius: 3.5px;
+                                        background: root.selected-btn-index == 3 ? Theme.accent : #4b5563;
+                                    }
+                                    OmCalloutPin {
+                                        x: 0px;
+                                        y: 248px;
+                                        number: 4;
+                                        label: root.button-pin-labels[3];
+                                        active: root.selected-btn-index == 3;
+                                        clicked => { root.select-button(3); }
+                                    }
+
+                                    // Pin 5 (DPI Cycle) - Mid Right
+                                    Rectangle {
+                                        x: 260px;
+                                        y: 191px;
+                                        width: 122px;
+                                        height: 1.5px;
+                                        background: root.selected-btn-index == 5 ? Theme.accent : #2f3747;
+                                    }
+                                    Rectangle {
+                                        x: 256px;
+                                        y: 188px;
+                                        width: 7px;
+                                        height: 7px;
+                                        border-radius: 3.5px;
+                                        background: root.selected-btn-index == 5 ? Theme.accent : #4b5563;
+                                    }
+                                    OmCalloutPin {
+                                        x: 382px;
+                                        y: 174px;
+                                        number: 6;
+                                        label: root.button-pin-labels[5];
+                                        active: root.selected-btn-index == 5;
+                                        clicked => { root.select-button(5); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ==========================================
+                        // TAB: ADVANCED
+                        // ==========================================
+                        if (root.active-tab == "advanced") : VerticalLayout {
+                            spacing: 16px;
+
+                            // Full-width Smart Sync & Background Card
+                            Rectangle {
+                                border-radius: 14px;
+                                background: Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                VerticalLayout {
+                                    padding: 20px;
+                                    spacing: 12px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmIconBox { icon: @image-url("icons/shield.svg"); }
+                                            }
+                                            Text {
+                                                text: root.pt ? "Modo Inteligente e Segundo Plano" : "Smart Sync & Background Mode";
+                                                color: Theme.text-main;
+                                                font-size: 14.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmBadgeSoft { text: root.smart-health-label; }
+                                            }
+                                        }
+                                    }
+
+                                    OmToggleRow {
+                                        title: root.pt ? "Sincronização Automática (Cache -> Mouse)" : "Auto Sync (Cache -> Mouse)";
+                                        subtitle: root.pt
+                                            ? "Mantém a última configuração salva em cache persistente e restaura automaticamente caso o mouse resete"
+                                            : "Persists your latest configuration locally and restores it automatically if the mouse resets";
+                                        checked: root.smart-enabled;
+                                        toggled => { root.toggle-smart-enabled(); }
+                                    }
+
+                                    OmToggleRow {
+                                        title: root.pt ? "Minimizar para a bandeja ao fechar" : "Minimize to system tray on close";
+                                        subtitle: root.pt
+                                            ? "Mantém o monitoramento passivo na bandeja do Windows ao clicar no botão fechar"
+                                            : "Keeps passive protection running in the Windows system tray when closing the window";
+                                        checked: root.smart-minimize-tray;
+                                        toggled => { root.toggle-minimize-tray(); }
+                                    }
+
+                                    OmToggleRow {
+                                        title: root.pt ? "Iniciar com o Windows (na bandeja)" : "Start with Windows (in tray)";
+                                        subtitle: root.pt
+                                            ? "Inicia minimizado no boot do Windows para manter o mouse sincronizado automaticamente"
+                                            : "Launches minimized at Windows login to keep your mouse synced automatically";
+                                        checked: root.smart-autostart;
+                                        toggled => { root.toggle-autostart(); }
+                                    }
+
+                                    // 3 stats row
+                                    HorizontalLayout {
+                                        spacing: 8px;
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 9px;
+                                            background: Theme.bg-card-inner;
+                                            border-width: 1px;
+                                            border-color: Theme.border-subtle;
+                                            VerticalLayout {
+                                                padding: 10px;
+                                                spacing: 3px;
+                                                Text {
+                                                    text: root.pt ? "CACHE ATUALIZADO" : "CACHE UPDATED";
+                                                    color: Theme.text-muted;
+                                                    font-size: 10px;
+                                                    font-weight: 600;
+                                                }
+                                                Text {
+                                                    text: root.smart-cache-updated;
+                                                    color: Theme.text-main;
+                                                    font-size: 12.5px;
+                                                    font-weight: 700;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 9px;
+                                            background: Theme.bg-card-inner;
+                                            border-width: 1px;
+                                            border-color: Theme.border-subtle;
+                                            VerticalLayout {
+                                                padding: 10px;
+                                                spacing: 3px;
+                                                Text {
+                                                    text: root.pt ? "ÚLTIMA SINCRONIZAÇÃO" : "LAST SYNC";
+                                                    color: Theme.text-muted;
+                                                    font-size: 10px;
+                                                    font-weight: 600;
+                                                }
+                                                Text {
+                                                    text: root.smart-last-sync;
+                                                    color: Theme.text-main;
+                                                    font-size: 12.5px;
+                                                    font-weight: 700;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 9px;
+                                            background: Theme.bg-card-inner;
+                                            border-width: 1px;
+                                            border-color: Theme.border-subtle;
+                                            VerticalLayout {
+                                                padding: 10px;
+                                                spacing: 3px;
+                                                Text {
+                                                    text: root.pt ? "RESTAURAÇÕES AUTOMÁTICAS" : "AUTO RESTORES";
+                                                    color: Theme.text-muted;
+                                                    font-size: 10px;
+                                                    font-weight: 600;
+                                                }
+                                                Text {
+                                                    text: root.smart-auto-restores;
+                                                    color: Theme.text-main;
+                                                    font-size: 12.5px;
+                                                    font-weight: 700;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Smart Sync action bar
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        spacing: 8px;
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            OmButton {
+                                                text: root.pt ? "Sincronizar Agora" : "Sync Now";
+                                                variant: "primary";
+                                                enabled: root.smart-has-cache && !root.demo-mode && !root.syncing;
+                                                clicked => { root.force-smart-sync(); }
+                                            }
+                                            OmButton {
+                                                text: root.pt ? "Capturar do Mouse" : "Capture from Mouse";
+                                                enabled: root.connected && !root.demo-mode && !root.syncing;
+                                                clicked => { root.capture-mouse-cache(); }
+                                            }
+                                        }
+
+                                        if (root.smart-last-drift != "") : Text {
+                                            text: (root.pt ? "Último reset corrigido: " : "Last reset fixed: ") + root.smart-last-drift;
+                                            color: Theme.text-secondary;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Row 1: Sensor Processing + Hardware Tuning
+                            HorizontalLayout {
+                                spacing: 16px;
+
+                                // Sensor Processing
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    border-radius: 14px;
+                                    background: Theme.bg-panel;
+                                    border-width: 1px;
+                                    border-color: Theme.border-subtle;
+
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 12px;
+
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmIconBox { icon: @image-url("icons/bolt.svg"); }
+                                            }
+                                            Text {
+                                                text: root.pt ? "Processamento do Sensor" : "Sensor Processing";
+                                                color: Theme.text-main;
+                                                font-size: 14.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        OmToggleRow {
+                                            title: "Motion Sync";
+                                            subtitle: root.pt ? "Sincroniza leituras do sensor com os pacotes USB" : "Synchronize SPI reads with USB polling";
+                                            checked: root.motion-sync;
+                                            toggled => { root.toggle-motion-sync(); }
+                                        }
+
+                                        OmToggleRow {
+                                            title: "Ripple Control";
+                                            subtitle: root.pt ? "Suaviza oscilações em níveis altos de DPI" : "High-DPI jitter smoothing";
+                                            checked: root.ripple-control;
+                                            toggled => { root.toggle-ripple-control(); }
+                                        }
+
+                                        OmToggleRow {
+                                            title: root.pt ? "Correção Linear (Angle Snapping)" : "Angle Snapping";
+                                            subtitle: root.pt ? "Retifica movimentos quase retos em linhas perfeitas" : "Linear path correction";
+                                            checked: root.angle-snapping;
+                                            toggled => { root.toggle-angle-snapping(); }
+                                        }
+                                    }
+                                }
+
+                                // Hardware Tuning
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    border-radius: 14px;
+                                    background: Theme.bg-panel;
+                                    border-width: 1px;
+                                    border-color: Theme.border-subtle;
+
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 14px;
+
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmIconBox { icon: @image-url("icons/clock.svg"); }
+                                            }
+                                            Text {
+                                                text: root.pt ? "Ajustes de Hardware" : "Hardware Tuning";
+                                                color: Theme.text-main;
+                                                font-size: 14.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        // LOD
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            HorizontalLayout {
+                                                alignment: space-between;
+                                                Text {
+                                                    text: root.pt ? "Altura de Corte (LOD)" : "Lift-Off Distance (LOD)";
+                                                    color: Theme.text-secondary;
+                                                    font-size: 11.5px;
+                                                }
+                                                Text {
+                                                    text: root.lod-value + ".0 mm";
+                                                    color: Theme.text-secondary;
+                                                    font-size: 11.5px;
+                                                    font-weight: 600;
+                                                }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                OmSegButton {
+                                                    horizontal-stretch: 1;
+                                                    text: "1.0 mm";
+                                                    active: root.lod-value == 1;
+                                                    clicked => { root.set-lod(1); }
+                                                }
+                                                OmSegButton {
+                                                    horizontal-stretch: 1;
+                                                    text: "2.0 mm";
+                                                    active: root.lod-value == 2;
+                                                    clicked => { root.set-lod(2); }
+                                                }
+                                            }
+                                        }
+
+                                        // Debounce
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            HorizontalLayout {
+                                                alignment: space-between;
+                                                Text {
+                                                    text: root.pt ? "Tempo de Resposta do Clique (Debounce)" : "Click Debounce";
+                                                    color: Theme.text-secondary;
+                                                    font-size: 11.5px;
+                                                }
+                                                Text {
+                                                    text: root.key-respond + " ms";
+                                                    color: Theme.text-secondary;
+                                                    font-size: 11.5px;
+                                                    font-weight: 600;
+                                                }
+                                            }
+                                            OmSlider {
+                                                value: root.key-respond;
+                                                minimum: 2;
+                                                maximum: 30;
+                                                step: 2;
+                                                edited(v) => { root.set-debounce(v, false); }
+                                                committed(v) => { root.set-debounce(v, true); }
+                                            }
+                                        }
+
+                                        // Scroll direction
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            Text {
+                                                text: root.pt ? "Direção da Roda de Scroll" : "Scroll Wheel Direction";
+                                                color: Theme.text-secondary;
+                                                font-size: 11.5px;
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                OmSegButton {
+                                                    horizontal-stretch: 1;
+                                                    text: root.pt ? "Normal" : "Standard";
+                                                    active: root.scroll-flag == 0;
+                                                    clicked => { root.set-scroll-flag(0); }
+                                                }
+                                                OmSegButton {
+                                                    horizontal-stretch: 1;
+                                                    text: root.pt ? "Invertido" : "Reverse";
+                                                    active: root.scroll-flag == 1;
+                                                    clicked => { root.set-scroll-flag(1); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Row 2: RGB Lighting + Power Management
+                            HorizontalLayout {
+                                spacing: 16px;
+
+                                // RGB Lighting
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    border-radius: 14px;
+                                    background: Theme.bg-panel;
+                                    border-width: 1px;
+                                    border-color: Theme.border-subtle;
+
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 12px;
+
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmIconBox { icon: @image-url("icons/sun.svg"); }
+                                            }
+                                            Text {
+                                                text: root.pt ? "Iluminação RGB" : "RGB Lighting";
+                                                color: Theme.text-main;
+                                                font-size: 14.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                OmSegButton { horizontal-stretch: 1; text: root.pt ? "Desligado" : "Off"; active: root.light-mode == 0; clicked => { root.set-light-mode(0); } }
+                                                OmSegButton { horizontal-stretch: 1; text: root.pt ? "Onda" : "Wave"; active: root.light-mode == 1; clicked => { root.set-light-mode(1); } }
+                                                OmSegButton { horizontal-stretch: 1; text: "Neon"; active: root.light-mode == 2; clicked => { root.set-light-mode(2); } }
+                                                OmSegButton { horizontal-stretch: 1; text: root.pt ? "Flash Cíclico" : "Cyclic"; active: root.light-mode == 3; clicked => { root.set-light-mode(3); } }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                OmSegButton { horizontal-stretch: 1; text: "YOYO Ball"; active: root.light-mode == 4; clicked => { root.set-light-mode(4); } }
+                                                OmSegButton { horizontal-stretch: 1; text: root.pt ? "Flash Único" : "Single"; active: root.light-mode == 5; clicked => { root.set-light-mode(5); } }
+                                                OmSegButton { horizontal-stretch: 1; text: root.pt ? "Respiração" : "Breathing"; active: root.light-mode == 6; clicked => { root.set-light-mode(6); } }
+                                            }
+                                        }
+
+                                        OmToggleRow {
+                                            title: root.pt ? "Apagar LED ao Mover" : "Turn Off LED While Moving";
+                                            subtitle: root.pt ? "Economiza bateria enquanto o mouse está em movimento" : "Saves battery during active movement";
+                                            checked: root.move-light-off;
+                                            toggled => { root.toggle-move-light(); }
+                                        }
+                                    }
+                                }
+
+                                // Power Management
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    border-radius: 14px;
+                                    background: Theme.bg-panel;
+                                    border-width: 1px;
+                                    border-color: Theme.border-subtle;
+
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 12px;
+
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            HorizontalLayout {
+                                                spacing: 10px;
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    OmIconBox { icon: @image-url("icons/moon.svg"); }
+                                                }
+                                                Text {
+                                                    text: root.pt ? "Energia e Suspensão" : "Power Management";
+                                                    color: Theme.text-main;
+                                                    font-size: 14.5px;
+                                                    font-weight: 700;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmBadgeSoft { text: root.sleep-light + " min"; }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 5px;
+                                            for mins in [1, 3, 5, 10, 20, 30, 60] : OmSegButton {
+                                                horizontal-stretch: 1;
+                                                text: mins + "m";
+                                                active: root.sleep-light == mins;
+                                                clicked => { root.set-sleep-light(mins); }
+                                            }
+                                        }
+
+                                        OmToggleRow {
+                                            title: root.pt ? "Acordar ao Mover" : "Wake on Mouse Movement";
+                                            subtitle: root.pt ? "Sai da suspensão apenas movendo o mouse" : "Resume from deep sleep without clicking";
+                                            checked: root.wake-on-move;
+                                            toggled => { root.toggle-wake-on-move(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ==========================================
+                        // TAB: OVERVIEW
+                        // ==========================================
+                        if (root.active-tab == "overview") : VerticalLayout {
+                            spacing: 16px;
+
+                            HorizontalLayout {
+                                spacing: 16px;
+
+                                // Active Sensitivity
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    border-radius: 14px;
+                                    background: Theme.bg-panel;
+                                    border-width: 1px;
+                                    border-color: ov1-ta.has-hover ? Theme.border-hover : Theme.border-subtle;
+
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 10px;
+                                        Text {
+                                            text: root.pt ? "SENSIBILIDADE ATIVA" : "ACTIVE SENSITIVITY";
+                                            color: Theme.text-muted;
+                                            font-size: 10.5px;
+                                            font-weight: 700;
+                                            letter-spacing: 0.6px;
+                                        }
+                                        Text {
+                                            text: root.current-dpi + " DPI";
+                                            color: Theme.text-main;
+                                            font-size: 21px;
+                                            font-weight: 800;
+                                        }
+                                        HorizontalLayout {
+                                            alignment: start;
+                                            OmBadgeSoft {
+                                                text: root.pt
+                                                    ? ("Estágio " + root.active-dpi-stage + " de " + root.dpi-count)
+                                                    : ("Stage " + root.active-dpi-stage + " of " + root.dpi-count);
+                                            }
+                                        }
+                                    }
+                                    ov1-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.active-tab = "performance";
+                                            main-scroll.content-y = 0px;
+                                        }
+                                    }
+                                }
+
+                                // Polling Rate
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    border-radius: 14px;
+                                    background: Theme.bg-panel;
+                                    border-width: 1px;
+                                    border-color: ov2-ta.has-hover ? Theme.border-hover : Theme.border-subtle;
+
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 10px;
+                                        Text {
+                                            text: root.pt ? "FREQUÊNCIA DE RESPOSTA" : "POLLING RATE";
+                                            color: Theme.text-muted;
+                                            font-size: 10.5px;
+                                            font-weight: 700;
+                                            letter-spacing: 0.6px;
+                                        }
+                                        Text {
+                                            text: root.current-hz + " Hz";
+                                            color: Theme.text-main;
+                                            font-size: 21px;
+                                            font-weight: 800;
+                                        }
+                                        HorizontalLayout {
+                                            alignment: start;
+                                            OmBadgeSoft { text: root.current-interval-text; }
+                                        }
+                                    }
+                                    ov2-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.active-tab = "performance";
+                                            main-scroll.content-y = 0px;
+                                        }
+                                    }
+                                }
+
+                                // Hardware DSP
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    border-radius: 14px;
+                                    background: Theme.bg-panel;
+                                    border-width: 1px;
+                                    border-color: ov3-ta.has-hover ? Theme.border-hover : Theme.border-subtle;
+
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 10px;
+                                        Text {
+                                            text: root.pt ? "SENSOR E LATÊNCIA" : "HARDWARE DSP";
+                                            color: Theme.text-muted;
+                                            font-size: 10.5px;
+                                            font-weight: 700;
+                                            letter-spacing: 0.6px;
+                                        }
+                                        Text {
+                                            text: "LOD " + root.lod-value + ".0mm • " + root.key-respond + "ms";
+                                            color: Theme.text-main;
+                                            font-size: 21px;
+                                            font-weight: 800;
+                                        }
+                                        HorizontalLayout {
+                                            alignment: start;
+                                            OmBadgeSoft {
+                                                text: root.pt
+                                                    ? ("Motion Sync " + (root.motion-sync ? "ATIVADO" : "DESATIVADO"))
+                                                    : ("Motion Sync " + (root.motion-sync ? "ON" : "OFF"));
+                                            }
+                                        }
+                                    }
+                                    ov3-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.active-tab = "advanced";
+                                            main-scroll.content-y = 0px;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Smart Sync Summary Card
+                            Rectangle {
+                                border-radius: 14px;
+                                background: Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: ov4-ta.has-hover ? Theme.border-hover : Theme.border-subtle;
+
+                                VerticalLayout {
+                                    padding: 20px;
+                                    spacing: 14px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                OmIconBox { icon: @image-url("icons/shield.svg"); }
+                                            }
+                                            Text {
+                                                text: root.pt ? "Modo Inteligente e Segundo Plano" : "Smart Sync & Background Mode";
+                                                color: Theme.text-main;
+                                                font-size: 14.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            OmBadgeSoft { text: root.smart-health-label; }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        for st in [
+                                            { l: root.pt ? "CACHE ATUALIZADO" : "CACHE UPDATED", v: root.smart-cache-updated },
+                                            { l: root.pt ? "ÚLTIMA SINCRONIZAÇÃO" : "LAST SYNC", v: root.smart-last-sync },
+                                            { l: root.pt ? "RESTAURAÇÕES AUTOMÁTICAS" : "AUTO RESTORES", v: "" + root.smart-auto-restores },
+                                        ] : Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 9px;
+                                            background: Theme.bg-card-inner;
+                                            border-width: 1px;
+                                            border-color: Theme.border-subtle;
+                                            VerticalLayout {
+                                                padding: 10px;
+                                                spacing: 3px;
+                                                Text { text: st.l; color: Theme.text-muted; font-size: 10px; font-weight: 600; }
+                                                Text { text: st.v; color: Theme.text-main; font-size: 12.5px; font-weight: 700; }
+                                            }
+                                        }
+                                    }
+                                }
+                                ov4-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.active-tab = "advanced";
+                                        main-scroll.content-y = 0px;
+                                    }
+                                }
+                            }
+                        }
+
+                        // ==========================================
+                        // TAB: BACKUPS
+                        // ==========================================
+                        if (root.active-tab == "backups") : Rectangle {
+                            border-radius: 14px;
+                            background: Theme.bg-panel;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+
+                            VerticalLayout {
+                                padding: 20px;
+                                spacing: 16px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: 12px;
+
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            OmIconBox { icon: @image-url("icons/save.svg"); }
+                                        }
+                                        Text {
+                                            text: root.pt ? "Perfis e Snapshots" : "Profiles & Snapshots";
+                                            color: Theme.text-main;
+                                            font-size: 14.5px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+
+                                        Rectangle {
+                                            width: 210px;
+                                            height: 32px;
+                                            border-radius: 8px;
+                                            background: Theme.bg-input;
+                                            border-width: 1px;
+                                            border-color: bkp-input.has-focus ? Theme.accent : Theme.border-subtle;
+
+                                            if (root.new-backup-name == "") : Text {
+                                                x: 10px;
+                                                width: parent.width - 20px;
+                                                height: parent.height;
+                                                text: root.pt ? "Nome do perfil..." : "Profile name...";
+                                                color: Theme.text-muted;
+                                                font-size: 12px;
+                                                vertical-alignment: center;
+                                            }
+
+                                            bkp-input := TextInput {
+                                                x: 10px;
+                                                width: parent.width - 20px;
+                                                height: parent.height;
+                                                text <=> root.new-backup-name;
+                                                color: Theme.text-main;
+                                                font-size: 12px;
+                                                vertical-alignment: center;
+                                                accepted => {
+                                                    root.create-backup(root.new-backup-name);
+                                                }
+                                            }
+                                        }
+
+                                        OmButton {
+                                            text: root.pt ? "Salvar Atual" : "Save Current";
+                                            variant: "primary";
+                                            clicked => { root.create-backup(root.new-backup-name); }
+                                        }
+
+                                        OmButton {
+                                            text: root.pt ? "Importar JSON" : "Import JSON";
+                                            clicked => { root.import-backup(); }
+                                        }
+                                    }
+                                }
+
+                                if (root.backups.length == 0) : Text {
+                                    text: root.pt ? "Nenhum perfil salvo ainda." : "No saved profiles yet.";
+                                    color: Theme.text-muted;
+                                    font-size: 12.5px;
+                                }
+
+                                VerticalLayout {
+                                    spacing: 8px;
+
+                                    for b in root.backups : Rectangle {
+                                        min-height: 56px;
+                                        border-radius: 10px;
+                                        background: Theme.bg-card-inner;
+                                        border-width: 1px;
+                                        border-color: Theme.border-subtle;
+
+                                        HorizontalLayout {
+                                            padding-left: 14px;
+                                            padding-right: 14px;
+                                            padding-top: 10px;
+                                            padding-bottom: 10px;
+                                            alignment: space-between;
+                                            spacing: 12px;
+
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                alignment: center;
+                                                spacing: 2px;
+                                                Text {
+                                                    text: b.name;
+                                                    color: Theme.text-main;
+                                                    font-size: 13px;
+                                                    font-weight: 700;
+                                                }
+                                                Text {
+                                                    text: b.summary;
+                                                    color: Theme.text-secondary;
+                                                    font-size: 11px;
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                OmButton {
+                                                    text: root.pt ? "Aplicar" : "Apply";
+                                                    variant: "primary";
+                                                    clicked => { root.apply-backup(b.id); }
+                                                }
+                                                OmButton {
+                                                    text: root.pt ? "Exportar" : "Export";
+                                                    clicked => { root.export-backup(b.id); }
+                                                }
+                                                OmButton {
+                                                    text: root.pt ? "Excluir" : "Delete";
+                                                    variant: "danger";
+                                                    clicked => { root.delete-backup(b.id); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating Toast Notification (bottom-right)
+        if (root.toast-visible) : Rectangle {
+            x: parent.width - self.width - 22px;
+            y: parent.height - self.height - 18px;
+            height: 36px;
+            border-radius: 9px;
+            background: #141820;
+            border-width: 1px;
+            border-color: root.toast-error ? rgba(239, 68, 68, 0.55) : Theme.accent-border;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: rgba(0, 0, 0, 0.55);
+            drop-shadow-offset-y: 6px;
+
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 8px;
+                alignment: center;
+
+                VerticalLayout {
+                    alignment: center;
+                    OmDot { mode: root.toast-error ? "warn" : "ok"; }
+                }
+
+                Text {
+                    text: root.toast-text;
+                    color: root.toast-error ? #fca5a5 : Theme.text-main;
+                    font-size: 12px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

@@ -319,22 +319,25 @@ pub fn encode_get_config() -> [u8; PACKET_LEN] {
     pkt
 }
 
-pub fn decode_config(raw_resp: &[u8]) -> MouseConfig {
+pub fn try_decode_config(raw_resp: &[u8]) -> Option<MouseConfig> {
     let resp = normalize_hid_input_report(raw_resp);
     if resp.len() < 56 {
-        return MouseConfig::default();
+        return None;
+    }
+    if resp[0] == 170 && resp[1] != 14 {
+        return None;
     }
     if (resp[13] == 0 && resp[14] == 0 && resp[15] == 0)
         || (resp[13] == 255 && resp[14] == 255 && resp[15] == 255)
     {
-        return MouseConfig::default();
+        return None;
     }
     let dpi1 = u16::from_le_bytes([resp[13], resp[14]]);
     if !(200..=12000).contains(&dpi1) {
-        return MouseConfig::default();
+        return None;
     }
     let count = resp[11].clamp(1, 6);
-    MouseConfig {
+    Some(MouseConfig {
         light_mode: resp[9].min(6),
         report_rate: resp[10].saturating_sub(1).min(3),
         dpi_index: resp[12].saturating_sub(1).min(count - 1),
@@ -354,7 +357,11 @@ pub fn decode_config(raw_resp: &[u8]) -> MouseConfig {
         highspeed_mode: resp[53],
         wakeup_flag: (resp[55] & 0x0F).min(1),
         move_light_flag: ((resp[55] >> 4) & 0x0F).min(1),
-    }
+    })
+}
+
+pub fn decode_config(raw_resp: &[u8]) -> MouseConfig {
+    try_decode_config(raw_resp).unwrap_or_default()
 }
 
 fn clamp_dpi(val: u16) -> u16 {
@@ -425,15 +432,18 @@ pub fn encode_get_keys() -> [u8; PACKET_LEN] {
     pkt
 }
 
-pub fn decode_keys(raw_resp: &[u8]) -> Vec<ButtonAssignment> {
+pub fn try_decode_keys(raw_resp: &[u8]) -> Option<Vec<ButtonAssignment>> {
     let resp = normalize_hid_input_report(raw_resp);
     let defaults = default_buttons();
     if resp.len() < 8 + 6 * 4 {
-        return defaults;
+        return None;
+    }
+    if resp[0] == 170 && resp[1] != 8 {
+        return None;
     }
     let slice = &resp[8..];
-    if slice[0] != 32 && slice[0] != 33 && slice[0] != 48 && slice[0] != 16 {
-        return defaults;
+    if slice[0] != 32 && slice[0] != 33 && slice[0] != 48 && slice[0] != 16 && slice[0] != 64 {
+        return None;
     }
     let mut out = Vec::with_capacity(6);
     for i in 0..6 {
@@ -455,7 +465,11 @@ pub fn decode_keys(raw_resp: &[u8]) -> Vec<ButtonAssignment> {
             });
         }
     }
-    out
+    Some(out)
+}
+
+pub fn decode_keys(raw_resp: &[u8]) -> Vec<ButtonAssignment> {
+    try_decode_keys(raw_resp).unwrap_or_else(default_buttons)
 }
 
 pub fn encode_reset_keys() -> [u8; PACKET_LEN] {
@@ -740,5 +754,48 @@ mod tests {
             decode_async_event(&online_evt),
             Some(AsyncMouseEvent::Online { online: true })
         );
+    }
+
+    #[test]
+    fn test_try_decode_rejects_empty_and_mismatched_packets() {
+        let zeros = [0u8; 65];
+        assert!(try_decode_config(&zeros).is_none());
+        assert!(try_decode_keys(&zeros).is_none());
+
+        let ff = [0xFFu8; 65];
+        assert!(try_decode_config(&ff).is_none());
+        assert!(try_decode_keys(&ff).is_none());
+
+        // Async battery packet must never decode as config or keys
+        let mut wrong_cmd_cfg = [0u8; 65];
+        wrong_cmd_cfg[0] = 0;
+        wrong_cmd_cfg[1] = 170;
+        wrong_cmd_cfg[2] = 250;
+        wrong_cmd_cfg[14] = 0x20;
+        wrong_cmd_cfg[15] = 0x03; // 800 LE
+        assert!(try_decode_config(&wrong_cmd_cfg).is_none());
+
+        let mut wrong_cmd_keys = [0u8; 65];
+        wrong_cmd_keys[0] = 0;
+        wrong_cmd_keys[1] = 170;
+        wrong_cmd_keys[2] = 250;
+        wrong_cmd_keys[9] = 32;
+        assert!(try_decode_keys(&wrong_cmd_keys).is_none());
+
+        // Valid keys packet
+        let mut valid_keys = [0u8; 65];
+        valid_keys[0] = 0;
+        valid_keys[1] = 170;
+        valid_keys[2] = 8;
+        valid_keys[9..13].copy_from_slice(&[32, 1, 0, 0]);
+        valid_keys[13..17].copy_from_slice(&[32, 2, 0, 0]);
+        valid_keys[17..21].copy_from_slice(&[32, 4, 0, 0]);
+        valid_keys[21..25].copy_from_slice(&[48, 233, 0, 0]);
+        valid_keys[25..29].copy_from_slice(&[32, 16, 0, 0]);
+        valid_keys[29..33].copy_from_slice(&[33, 85, 0, 0]);
+        let parsed = try_decode_keys(&valid_keys).expect("valid keys should parse");
+        assert_eq!(parsed.len(), 6);
+        assert_eq!(parsed[3].r#type, 48);
+        assert_eq!(parsed[3].code1, 233);
     }
 }

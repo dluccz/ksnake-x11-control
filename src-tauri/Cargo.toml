@@ -1,19 +1,22 @@
 [package]
 name = "ksnake-x11-control"
-version = "1.0.0"
-description = "Software de configuracao e backup para o mouse K-Snake X11"
-authors = ["User"]
+version = "2.0.0"
+description = "Software nativo em Rust (Slint) de configuracao e sincronizacao para o mouse K-Snake X11"
+authors = ["dluccz"]
 edition = "2021"
 
 [lib]
 name = "ksnake_x11_control_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+slint-build = "1"
 
 [dependencies]
-tauri = { version = "2", features = [] }
+slint = { version = "1", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-femtovg", "renderer-software"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 hidapi = "2.6"
+tray-icon = "0.25"
+rfd = "0.15"
+image = { version = "0.25", default-features = false, features = ["ico", "png"] }
